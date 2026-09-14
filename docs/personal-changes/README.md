@@ -17,6 +17,7 @@ developed and verified together, and that lands as one coherent set of commits.
 | Milestone | Folder | Status |
 | --- | --- | --- |
 | M1 — Stability & macOS Fidelity | [`m01-stability-and-macos-fidelity/`](m01-stability-and-macos-fidelity/) | Complete — 11 commits, verified on hardware |
+| M2 — Application Grouping | [`m02-application-grouping/`](m02-application-grouping/) | In progress |
 
 Each milestone folder contains:
 
