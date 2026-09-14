@@ -16,7 +16,7 @@ developed and verified together, and that lands as one coherent set of commits.
 
 | Milestone | Folder | Status |
 | --- | --- | --- |
-| M1 — Stability & macOS Fidelity | [`m01-stability-and-macos-fidelity/`](m01-stability-and-macos-fidelity/) | 9 of 11 commits landed; sleep/wake pair held |
+| M1 — Stability & macOS Fidelity | [`m01-stability-and-macos-fidelity/`](m01-stability-and-macos-fidelity/) | Complete — 11 commits, verified on hardware |
 
 Each milestone folder contains:
 

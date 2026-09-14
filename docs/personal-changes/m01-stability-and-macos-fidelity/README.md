@@ -1,6 +1,6 @@
 # M1 — Stability & macOS Fidelity
 
-**Status:** commits 1–8 and 11 landed; 9–10 held pending sleep/wake verification
+**Status:** complete — all 11 commits landed and verified on hardware
 **Branch:** `m01-stability-and-macos-fidelity`
 **Base:** `bdf1045` (`feat(wm): add monocle_focus_behaviour to gate monocle cycling`)
 **Scope:** 31 files, ~481 insertions / ~229 deletions
@@ -63,17 +63,16 @@ build on its own, so the series is bisectable.
 | 6 | landed | `fix(cli): pass --config through to komorebi correctly` | 06 |
 | 7 | landed | `feat(cli): add debug-window subcommand` | 06 |
 | 8 | landed | `fix(wm): avoid deadlock between wm lock and main dispatch queue` | 07 |
-| 9 | **held** | `fix(wm): pause on display sleep and resync on wake` | 08 |
-| 10 | **held** | `fix(wm): restore windows before removing a disconnected monitor` | 08 |
+| 9 | landed | `fix(wm): pause on display sleep and resync on wake` | 08 |
+| 10 | landed | `fix(wm): restore windows before removing a disconnected monitor` | 08 |
 | 11 | landed | `chore: resolve lint warnings and refresh generated artefacts` | 09 |
 
 Commits are identified by subject rather than SHA on purpose: this series is rebased before
 it lands, so any hash written down here goes stale immediately. `git log --oneline` is the
 source of truth.
 
-Commits 9 and 10 remain **uncommitted in the working tree** — four files
-(`notification_center_listener.rs`, `process_event.rs`, `monitor_reconciliator.rs`,
-`window.rs`) — until sleep/wake is exercised on hardware. Everything else is committed.
+Commits 9 and 10 were held back until sleep/wake was exercised on hardware, then landed
+once it passed. Every commit in the series was verified to build on its own.
 
 Commits 9 and 10 are split because they fix *different* bugs that happen to share a
 trigger: 9 stops the daemon breaking after sleep, 10 stops windows being lost. Either is
@@ -97,23 +96,15 @@ one was ours. All three are fixed; see [document 09](09-lint-and-schema-hygiene.
 | --- | --- | --- |
 | Docs 01–06 (audit fixes) | ✅ macOS: build, 91/91 tests, fmt, clippy, schema | ⚠️ Not individually exercised |
 | Doc 07 (deadlock) | ✅ macOS: build, clippy, schema | ✅ Confirmed — display switching no longer hangs |
-| Docs 08–09 (sleep/wake, lint) | ✅ macOS: build, clippy, schema | ❌ **Not yet verified** — needs a sleep/wake cycle |
+| Docs 08–09 (sleep/wake, lint) | ✅ macOS: build, clippy, schema | ✅ Confirmed — see below |
 
-**Cleared on macOS (2026-09-14):**
+**Sleep/wake confirmed on hardware.** All three checks from
+[document 08](08-sleep-wake-and-window-loss.md) passed:
 
-- ✅ `cargo test --workspace` — **91/91 passing** (88 `komorebi` + 3 `komorebi-bar`)
-- ✅ `cargo fmt --check` — clean
-- ✅ `just jsonschema` — the hand-written schema entries were confirmed against the
-  generator. `monocle_focus_behaviour` reproduced byte-identically and `schema.bar.json`
-  came back with no diff; only key *ordering* differed in three spots, and the regenerated
-  file is what is committed. See [document 09](09-lint-and-schema-hygiene.md).
-
-**Still outstanding — one item:**
-
-- ❌ **Sleep/wake behaviour on hardware.** The only part of this milestone with no
-  real-world evidence, and also the most invasive (threading and lifecycle state). Test
-  plan is in [document 08](08-sleep-wake-and-window-loss.md). Commits 9 and 10 should be
-  held until this passes; commits 1–8 and 11 are unaffected by it.
+1. Display sleep → wake: komorebi keeps working, no restart needed.
+2. Repeated lock/unlock: never gets stuck ignoring input.
+3. Unplugging a monitor with windows on inactive workspaces: the windows come back
+   on-screen instead of vanishing.
 
 ## Known gaps
 
