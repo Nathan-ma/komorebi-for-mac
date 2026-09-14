@@ -49,6 +49,7 @@ use serde::Serialize;
 /// ```
 pub enum PerAnimationPrefixConfig<T> {
     /// Animation configuration prefixed for a specific animation kind
+    #[cfg_attr(feature = "schemars", schemars(title = "Prefix"))]
     Prefix(HashMap<AnimationPrefix, T>),
     /// Animation configuration for all animation kinds
     Global(T),

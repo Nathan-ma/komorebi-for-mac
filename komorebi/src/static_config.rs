@@ -1661,49 +1661,46 @@ fn handle_asc_file(
     titleless_applications: &mut Vec<String>,
     regex_identifiers: &mut HashMap<String, Regex>,
 ) -> eyre::Result<()> {
-    match path.extension() {
-        None => {}
-        Some(ext) => {
-            if ext.to_string_lossy().to_string().as_str() == "json" {
-                tracing::info!("loading applications.json from: {}", path.display());
-                let mut asc = ApplicationSpecificConfiguration::load(path)?;
+    if let Some(ext) = path.extension()
+        && ext.to_string_lossy().to_string().as_str() == "json"
+    {
+        tracing::info!("loading applications.json from: {}", path.display());
+        let mut asc = ApplicationSpecificConfiguration::load(path)?;
 
-                for entry in asc.values_mut() {
-                    match entry {
-                        AscApplicationRulesOrSchema::Schema(_) => {}
-                        AscApplicationRulesOrSchema::AscApplicationRules(entry) => {
-                            if let Some(rules) = &mut entry.ignore {
-                                populate_rules(rules, ignore_identifiers, regex_identifiers)?;
+        for entry in asc.values_mut() {
+            match entry {
+                AscApplicationRulesOrSchema::Schema(_) => {}
+                AscApplicationRulesOrSchema::AscApplicationRules(entry) => {
+                    if let Some(rules) = &mut entry.ignore {
+                        populate_rules(rules, ignore_identifiers, regex_identifiers)?;
+                    }
+
+                    if let Some(rules) = &mut entry.manage {
+                        populate_rules(rules, manage_identifiers, regex_identifiers)?;
+                    }
+
+                    if let Some(rules) = &mut entry.floating {
+                        populate_rules(rules, floating_applications, regex_identifiers)?;
+                    }
+
+                    if let Some(rules) = &entry.tabbed {
+                        for rule in rules {
+                            if let MatchingRule::Simple(simple) = rule
+                                && matches!(simple.kind, ApplicationIdentifier::Exe)
+                                && !tabbed_applications.contains(&simple.id)
+                            {
+                                tabbed_applications.push(simple.id.clone());
                             }
+                        }
+                    }
 
-                            if let Some(rules) = &mut entry.manage {
-                                populate_rules(rules, manage_identifiers, regex_identifiers)?;
-                            }
-
-                            if let Some(rules) = &mut entry.floating {
-                                populate_rules(rules, floating_applications, regex_identifiers)?;
-                            }
-
-                            if let Some(rules) = &entry.tabbed {
-                                for rule in rules {
-                                    if let MatchingRule::Simple(simple) = rule
-                                        && matches!(simple.kind, ApplicationIdentifier::Exe)
-                                        && !tabbed_applications.contains(&simple.id)
-                                    {
-                                        tabbed_applications.push(simple.id.clone());
-                                    }
-                                }
-                            }
-
-                            if let Some(rules) = &entry.titleless {
-                                for rule in rules {
-                                    if let MatchingRule::Simple(simple) = rule
-                                        && matches!(simple.kind, ApplicationIdentifier::Exe)
-                                        && !titleless_applications.contains(&simple.id)
-                                    {
-                                        titleless_applications.push(simple.id.clone());
-                                    }
-                                }
+                    if let Some(rules) = &entry.titleless {
+                        for rule in rules {
+                            if let MatchingRule::Simple(simple) = rule
+                                && matches!(simple.kind, ApplicationIdentifier::Exe)
+                                && !titleless_applications.contains(&simple.id)
+                            {
+                                titleless_applications.push(simple.id.clone());
                             }
                         }
                     }

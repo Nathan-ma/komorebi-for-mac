@@ -253,6 +253,18 @@
         "$ref": "#/$defs/MonitorConfig"
       }
     },
+    "monocle_focus_behaviour": {
+      "description": "Determine what happens when focusing in a direction while a monocle container is active",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MonocleFocusBehaviour"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": "NoOp"
+    },
     "mouse_follows_focus": {
       "description": "Enable or disable mouse follows focus",
       "type": [
@@ -3167,6 +3179,21 @@
         "workspaces"
       ]
     },
+    "MonocleFocusBehaviour": {
+      "description": "Behaviour when focusing in a direction while a monocle container is active",
+      "oneOf": [
+        {
+          "description": "Cycle the monocle container to the next/previous container in the workspace",
+          "type": "string",
+          "const": "Cycle"
+        },
+        {
+          "description": "Do nothing, allowing focus to fall through to cross-monitor logic",
+          "type": "string",
+          "const": "NoOp"
+        }
+      ]
+    },
     "MoveBehaviour": {
       "description": "Move behaviour when the operation works across a monitor boundary",
       "oneOf": [
@@ -3210,6 +3237,7 @@
       "description": "Animation configuration\n\nThis can be either global:\n```json\n{\n    \"enabled\": true,\n    \"style\": \"EaseInSine\",\n    \"fps\": 60,\n    \"duration\": 250\n}\n```\n\nOr scoped by an animation kind prefix:\n```json\n{\n    \"movement\": {\n        \"enabled\": true,\n        \"style\": \"EaseInSine\",\n        \"fps\": 60,\n        \"duration\": 250\n    }\n}\n```",
       "anyOf": [
         {
+          "title": "Prefix",
           "description": "Animation configuration prefixed for a specific animation kind",
           "type": "object",
           "properties": {
@@ -3229,6 +3257,7 @@
       "description": "Animation configuration\n\nThis can be either global:\n```json\n{\n    \"enabled\": true,\n    \"style\": \"EaseInSine\",\n    \"fps\": 60,\n    \"duration\": 250\n}\n```\n\nOr scoped by an animation kind prefix:\n```json\n{\n    \"movement\": {\n        \"enabled\": true,\n        \"style\": \"EaseInSine\",\n        \"fps\": 60,\n        \"duration\": 250\n    }\n}\n```",
       "anyOf": [
         {
+          "title": "Prefix",
           "description": "Animation configuration prefixed for a specific animation kind",
           "type": "object",
           "properties": {
@@ -3252,6 +3281,7 @@
       "description": "Animation configuration\n\nThis can be either global:\n```json\n{\n    \"enabled\": true,\n    \"style\": \"EaseInSine\",\n    \"fps\": 60,\n    \"duration\": 250\n}\n```\n\nOr scoped by an animation kind prefix:\n```json\n{\n    \"movement\": {\n        \"enabled\": true,\n        \"style\": \"EaseInSine\",\n        \"fps\": 60,\n        \"duration\": 250\n    }\n}\n```",
       "anyOf": [
         {
+          "title": "Prefix",
           "description": "Animation configuration prefixed for a specific animation kind",
           "type": "object",
           "properties": {

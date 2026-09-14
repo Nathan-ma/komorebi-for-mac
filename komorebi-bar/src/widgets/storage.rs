@@ -60,6 +60,7 @@ impl From<StorageConfig> for Storage {
     }
 }
 
+/// Display name format for storage disks
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub enum StorageDisplayName {

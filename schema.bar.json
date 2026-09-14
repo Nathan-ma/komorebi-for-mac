@@ -3452,6 +3452,7 @@
       ]
     },
     "StorageDisplayName": {
+      "description": "Display name format for storage disks",
       "oneOf": [
         {
           "description": "Display label as mount point eg. /",
