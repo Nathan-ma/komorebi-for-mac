@@ -95,7 +95,18 @@ impl MacosApi {
     #[tracing::instrument(skip_all)]
     pub fn load_monitor_information(wm: &mut WindowManager) -> Result<(), LibraryError> {
         let all_devices = Self::latest_monitor_information()?;
+        Self::apply_monitor_information(wm, all_devices);
+        Ok(())
+    }
 
+    /// Apply connected-monitor changes from pre-fetched device information.
+    ///
+    /// `all_devices` must come from `latest_monitor_information` (which must run on
+    /// the main thread). This function performs only `WindowManager` mutation, so it
+    /// can run off the main thread — this is critical for the monitor reconciliator,
+    /// which must never hold the `wm` lock inside a main-queue dispatch (doing so
+    /// deadlocks against the main thread).
+    pub fn apply_monitor_information(wm: &mut WindowManager, all_devices: Vec<Monitor>) {
         let monitors = &mut wm.monitors;
         let monitor_usr_idx_map = &mut wm.monitor_usr_idx_map;
 
@@ -175,12 +186,19 @@ impl MacosApi {
                 monitor_usr_idx_map.insert(*idx, i);
             }
         }
-
-        Ok(())
     }
 
     pub fn update_monitor_work_areas(wm: &mut WindowManager) -> eyre::Result<()> {
         let all_devices = Self::latest_monitor_information()?;
+        Self::apply_monitor_work_areas(wm, all_devices)
+    }
+
+    /// Apply monitor size/work-area updates from pre-fetched device information.
+    /// See `apply_monitor_information` for why the main-thread query is split out.
+    pub fn apply_monitor_work_areas(
+        wm: &mut WindowManager,
+        all_devices: Vec<Monitor>,
+    ) -> eyre::Result<()> {
         for device in all_devices {
             for monitor in wm.monitors_mut() {
                 if monitor.id == device.id {
@@ -464,7 +482,10 @@ impl MacosApi {
     pub fn activate_finder() {
         use objc2_app_kit::NSApplicationActivationOptions;
 
-        DispatchQueue::main().exec_sync(move || {
+        // Fire-and-forget: this is called from the event thread while it holds the wm
+        // lock, so it must not block on the main queue (a synchronous dispatch here can
+        // deadlock the main thread against the held wm lock).
+        DispatchQueue::main().exec_async(move || {
             let workspace = NSWorkspace::sharedWorkspace();
 
             let apps = workspace.runningApplications();

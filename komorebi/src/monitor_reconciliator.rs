@@ -103,12 +103,22 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
         match notification {
             MonitorNotification::Resize(_display_id) => {
                 tracing::debug!("handling resize notification");
+                // Query monitor info on the main thread (NSScreen requires it), but do NOT
+                // lock wm inside the main-queue block. A main-queue block that locks wm
+                // deadlocks against any thread that holds wm while waiting on the main queue
+                // (e.g. the event thread calling activate_finder/destroy_all_borders). Apply
+                // the wm mutation back on this thread instead.
+                let mut all_devices = vec![];
                 DispatchQueue::main().exec_sync(|| {
-                    let mut wm = wm.lock();
-                    if let Err(error) = MacosApi::update_monitor_work_areas(&mut wm) {
-                        tracing::error!("failed to update monitor work areas: {error}");
+                    if let Ok(devices) = MacosApi::latest_monitor_information() {
+                        all_devices = devices;
                     }
                 });
+
+                let mut wm = wm.lock();
+                if let Err(error) = MacosApi::apply_monitor_work_areas(&mut wm, all_devices) {
+                    tracing::error!("failed to update monitor work areas: {error}");
+                }
             }
             MonitorNotification::DisplayConnectionChange(_) => {
                 tracing::debug!("handling display connection change notification");
@@ -329,16 +339,22 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                 // Check for and add any new monitors that may have been plugged in
                 // Monitor and display index preferences get applied in this function
                 {
-                    // need to drop here because the main thread needs the lock to load the latest
-                    // monitor info into the wm state
+                    // Drop the lock before dispatching to the main thread. We only query
+                    // monitor info on the main thread (NSScreen requires it); the wm mutation
+                    // runs back on this thread so the main-queue block never locks wm — a
+                    // main-queue block that locks wm deadlocks against any thread holding wm
+                    // while it waits on the main queue.
                     drop(wm);
 
+                    let mut all_devices = vec![];
                     DispatchQueue::main().exec_sync(|| {
-                        let mut wm = arc.lock();
-                        if let Err(error) = MacosApi::load_monitor_information(&mut wm) {
-                            tracing::error!("failed to update load monitor information: {error}");
+                        if let Ok(devices) = MacosApi::latest_monitor_information() {
+                            all_devices = devices;
                         }
                     });
+
+                    let mut wm = arc.lock();
+                    MacosApi::apply_monitor_information(&mut wm, all_devices);
                 }
 
                 // regain the lock here once the monitor information has been updated
