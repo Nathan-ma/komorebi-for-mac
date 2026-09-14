@@ -4,6 +4,7 @@ use crate::HOME_DIR;
 use crate::IGNORE_IDENTIFIERS;
 use crate::MANAGE_IDENTIFIERS;
 use crate::WORKSPACE_MATCHING_RULES;
+use crate::core::CrossBoundaryBehaviour;
 use crate::core::MonocleFocusBehaviour;
 use crate::core::MoveBehaviour;
 use crate::core::OperationBehaviour;
@@ -80,6 +81,7 @@ pub struct State {
     pub new_window_behaviour: WindowContainerBehaviour,
     pub float_override: bool,
     pub cross_monitor_move_behaviour: MoveBehaviour,
+    pub cross_boundary_behaviour: CrossBoundaryBehaviour,
     pub monocle_focus_behaviour: MonocleFocusBehaviour,
     pub unmanaged_window_operation_behaviour: OperationBehaviour,
     pub work_area_offset: Option<Rect>,
@@ -172,6 +174,7 @@ impl From<&WindowManager> for State {
             new_window_behaviour: wm.window_management_behaviour.current_behaviour,
             float_override: wm.window_management_behaviour.float_override,
             cross_monitor_move_behaviour: wm.cross_monitor_move_behaviour,
+            cross_boundary_behaviour: wm.cross_boundary_behaviour,
             monocle_focus_behaviour: wm.monocle_focus_behaviour,
             // focus_follows_mouse: wm.focus_follows_mouse,
             mouse_follows_focus: wm.mouse_follows_focus,
@@ -194,6 +197,10 @@ impl State {
             return true;
         }
 
+        if self.resize_delta != new.resize_delta {
+            return true;
+        }
+
         if self.new_window_behaviour != new.new_window_behaviour {
             return true;
         }
@@ -203,6 +210,10 @@ impl State {
         }
 
         if self.cross_monitor_move_behaviour != new.cross_monitor_move_behaviour {
+            return true;
+        }
+
+        if self.cross_boundary_behaviour != new.cross_boundary_behaviour {
             return true;
         }
 

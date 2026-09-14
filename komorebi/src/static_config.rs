@@ -818,7 +818,7 @@ impl StaticConfig {
     fn apply_globals(&mut self) -> eyre::Result<()> {
         *FLOATING_WINDOW_TOGGLE_ASPECT_RATIO.lock() = self
             .floating_window_aspect_ratio
-            .unwrap_or(AspectRatio::Predefined(PredefinedAspectRatio::Standard));
+            .unwrap_or(AspectRatio::Predefined(PredefinedAspectRatio::Widescreen));
 
         // if let Some(monitor_index_preferences) = &self.monitor_index_preferences {
         //     let mut preferences = MONITOR_INDEX_PREFERENCES.lock();
@@ -1453,9 +1453,7 @@ impl StaticConfig {
                 }
 
                 monitor.ensure_workspace_count(monitor_config.workspaces.len());
-                if monitor.work_area_offset.is_none() {
-                    monitor.work_area_offset = monitor_config.work_area_offset;
-                }
+                monitor.work_area_offset = monitor_config.work_area_offset;
                 monitor.window_based_work_area_offset =
                     monitor_config.window_based_work_area_offset;
                 monitor.window_based_work_area_offset_limit = monitor_config
