@@ -294,6 +294,59 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                         .retain(|i, _| !windows_to_remove.contains(i));
 
                     if !newly_removed_displays.is_empty() {
+                        // Before dropping the removed monitors from state, move all of their
+                        // windows back on-screen. Windows on inactive workspaces were hidden
+                        // off-screen; once the monitor is dropped there is no tracked Window
+                        // left to restore them, so they vanish permanently (CMD+TAB can't
+                        // recover an off-screen window). `restore` clamps to the main display
+                        // when the saved position was on the now-removed display.
+                        for monitor in wm.monitors_mut() {
+                            if !newly_removed_displays
+                                .iter()
+                                .any(|id| monitor.serial_number_id.eq(id))
+                            {
+                                continue;
+                            }
+
+                            for workspace in monitor.workspaces_mut() {
+                                for container in workspace.containers_mut() {
+                                    for window in container.windows_mut() {
+                                        if let Err(error) = window.restore() {
+                                            tracing::warn!(
+                                                "failed to restore window on removed monitor: {error}"
+                                            );
+                                        }
+                                    }
+                                }
+
+                                for window in workspace.floating_windows_mut() {
+                                    if let Err(error) = window.restore() {
+                                        tracing::warn!(
+                                            "failed to restore floating window on removed monitor: {error}"
+                                        );
+                                    }
+                                }
+
+                                if let Some(container) = workspace.monocle_container.as_mut() {
+                                    for window in container.windows_mut() {
+                                        if let Err(error) = window.restore() {
+                                            tracing::warn!(
+                                                "failed to restore monocle window on removed monitor: {error}"
+                                            );
+                                        }
+                                    }
+                                }
+
+                                if let Some(window) = workspace.maximized_window.as_mut()
+                                    && let Err(error) = window.restore()
+                                {
+                                    tracing::warn!(
+                                        "failed to restore maximized window on removed monitor: {error}"
+                                    );
+                                }
+                            }
+                        }
+
                         // After we have cached them, remove them from our state
                         wm.monitors_mut().retain(|m| {
                             !newly_removed_displays

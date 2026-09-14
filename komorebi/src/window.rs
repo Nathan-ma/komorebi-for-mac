@@ -77,6 +77,7 @@ use objc2_core_foundation::CFString;
 use objc2_core_foundation::CGFloat;
 use objc2_core_foundation::CGPoint;
 use objc2_core_foundation::CGSize;
+use objc2_core_graphics::CGMainDisplayID;
 use objc2_core_graphics::kCGWindowAlpha;
 use objc2_core_graphics::kCGWindowBounds;
 use objc2_core_graphics::kCGWindowName;
@@ -558,13 +559,26 @@ impl Window {
         let mut should_remove_restore_position = false;
         let mut window_restore_positions = WINDOW_RESTORE_POSITIONS.lock();
         if let Some(cg_rect) = window_restore_positions.get(&self.id) {
+            // If the saved position sits on a display that no longer exists (e.g. a monitor
+            // that was disconnected while this window was hidden off-screen), restoring to it
+            // would leave the window unreachable. Fall back to the main display in that case.
+            let origin = if CoreGraphicsApi::display_bounds_for_window_rect(*cg_rect).is_some() {
+                cg_rect.origin
+            } else {
+                tracing::debug!(
+                    "saved restore position for window {} is off-screen; restoring onto the main display",
+                    self.id
+                );
+                CoreGraphicsApi::display_bounds(CGMainDisplayID()).origin
+            };
+
             tracing::debug!(
-                "restoring {:?} to {cg_rect:?}",
+                "restoring {:?} to {origin:?}",
                 self.title()
                     .unwrap_or_else(|| String::from("<NO TITLE FOUND>"))
             );
 
-            self.set_point(cg_rect.origin, true)?;
+            self.set_point(origin, true)?;
             self.set_size(cg_rect.size, true)?;
             should_remove_restore_position = true;
         }
