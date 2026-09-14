@@ -399,7 +399,7 @@ impl UserCommand {
         let command_string = self.command.clone();
         // Launch the application in a separate thread to avoid blocking the UI
         std::thread::spawn(move || {
-            if let Err(e) = Command::new("cmd").args(["/C", &command_string]).spawn() {
+            if let Err(e) = Command::new("sh").args(["-c", &command_string]).spawn() {
                 tracing::error!("Failed to launch command '{}': {}", command_string, e);
             }
         });

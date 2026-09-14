@@ -178,8 +178,8 @@ impl BarWidget for Battery {
                     if SelectableFrame::new_auto(output.selected, auto_focus_fill)
                         .show(ui, |ui| ui.add(Label::new(layout_job).selectable(false)))
                         .clicked()
-                        && let Err(error) = Command::new("cmd.exe")
-                            .args(["/C", "start", "ms-settings:batterysaver"])
+                        && let Err(error) = Command::new("open")
+                            .arg("x-apple.systempreferences:com.apple.preference.battery")
                             .spawn()
                     {
                         eprintln!("{error}")

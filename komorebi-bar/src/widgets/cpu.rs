@@ -122,8 +122,9 @@ impl BarWidget for Cpu {
                     if SelectableFrame::new_auto(output.selected, auto_focus_fill)
                         .show(ui, |ui| ui.add(Label::new(layout_job).selectable(false)))
                         .clicked()
-                        && let Err(error) =
-                            Command::new("cmd.exe").args(["/C", "taskmgr.exe"]).spawn()
+                        && let Err(error) = Command::new("open")
+                            .args(["-a", "Activity Monitor"])
+                            .spawn()
                     {
                         eprintln!("{error}")
                     }
