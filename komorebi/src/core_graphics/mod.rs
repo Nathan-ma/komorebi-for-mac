@@ -8,7 +8,7 @@ use objc2_core_graphics::CGDisplayBounds;
 use objc2_core_graphics::CGDisplaySerialNumber;
 use objc2_core_graphics::CGGetDisplaysWithPoint;
 use objc2_core_graphics::CGGetOnlineDisplayList;
-use objc2_core_graphics::CGRectIntersectsRect;
+use objc2_core_graphics::CGRectContainsRect;
 use objc2_core_graphics::CGWarpMouseCursorPosition;
 use objc2_core_graphics::CGWindowListCopyWindowInfo;
 use objc2_core_graphics::CGWindowListOption;
@@ -30,7 +30,7 @@ impl CoreGraphicsApi {
     }
 
     pub fn contains_rect(smaller: CGRect, bigger: CGRect) -> bool {
-        CGRectIntersectsRect(smaller, bigger)
+        CGRectContainsRect(bigger, smaller)
     }
 
     pub fn connected_display_ids() -> Result<Vec<u32>, CoreGraphicsError> {

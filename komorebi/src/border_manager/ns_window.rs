@@ -124,7 +124,7 @@ impl NsWindow {
                 window.setContentView(Some(&content_view));
                 window.setMovableByWindowBackground(false);
                 window.makeKeyAndOrderFront(None);
-                window.orderWindow_relativeTo(NSWindowOrderingMode::Below, NSInteger::from(target_window_id as i16));
+                window.orderWindow_relativeTo(NSWindowOrderingMode::Below, target_window_id as NSInteger);
                 if let Err(error) = tx.send(NsWindow { window, layer }) {
                     tracing::error!("could not send NSWindow created for border: {error}")
                 }

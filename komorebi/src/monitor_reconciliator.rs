@@ -169,6 +169,9 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                     // Collect the ids in our state which aren't in the current attached display ids
                     // These are monitors that have been removed
                     let mut newly_removed_displays = vec![];
+                    // Original indices of the removed monitors, used below to reindex the
+                    // workspace rules that belong to surviving monitors after the removal.
+                    let mut removed_monitor_indices = vec![];
 
                     for (m_idx, m) in wm.monitors().iter().enumerate() {
                         if !attached_devices
@@ -178,6 +181,7 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                             let id = m.serial_number_id.clone();
 
                             newly_removed_displays.push(id.clone());
+                            removed_monitor_indices.push(m_idx);
 
                             let focused_workspace_idx = m.focused_workspace_idx();
 
@@ -277,6 +281,19 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                                 .iter()
                                 .any(|id| m.serial_number_id.eq(id))
                         });
+
+                        // Removing monitors shifts the indices of every surviving monitor
+                        // that came after them down. Reindex the workspace rules of the
+                        // survivors accordingly (rules for the removed monitors were already
+                        // dropped above), otherwise they would point at the wrong monitor.
+                        let mut workspace_rules = WORKSPACE_MATCHING_RULES.lock();
+                        for rule in workspace_rules.iter_mut() {
+                            let shift = removed_monitor_indices
+                                .iter()
+                                .filter(|&&removed| removed < rule.monitor_index)
+                                .count();
+                            rule.monitor_index -= shift;
+                        }
                     }
 
                     let post_removal_monitor_count = wm.monitors().len();

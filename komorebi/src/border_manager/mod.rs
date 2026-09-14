@@ -435,12 +435,18 @@ fn handle_notifications(
                     continue 'monitors;
                 }
 
-                // Collect focused workspace container and floating windows ID's
-                let container_and_floating_window_ids = ws
+                // Collect focused workspace container and floating window border ID's.
+                // Container borders are keyed by the container id; floating borders are
+                // keyed by the window id (see `handle_floating_borders`), so both must be
+                // preserved here or floating borders would be torn down every cycle.
+                let mut container_and_floating_window_ids = ws
                     .containers()
                     .iter()
                     .map(|c| c.id.clone())
                     .collect::<Vec<_>>();
+
+                container_and_floating_window_ids
+                    .extend(ws.floating_windows().iter().map(|w| w.id.to_string()));
 
                 remove_borders(&mut borders, &mut windows_borders, monitor_idx, |id, _| {
                     !container_and_floating_window_ids.contains(id)
@@ -526,16 +532,19 @@ fn handle_notifications(
 
                         windows_borders.insert(window.id, id);
                     }
-
-                    handle_floating_borders(
-                        &mut borders,
-                        &mut windows_borders,
-                        ws,
-                        monitor_idx,
-                        foreground_window,
-                        run_loop.clone(),
-                    )?;
                 }
+
+                // Floating borders are handled once per workspace, after (and independently
+                // of) the tiled container loop, so that a workspace with only floating
+                // windows still gets its borders drawn.
+                handle_floating_borders(
+                    &mut borders,
+                    &mut windows_borders,
+                    ws,
+                    monitor_idx,
+                    foreground_window,
+                    run_loop.clone(),
+                )?;
             }
         }
 
