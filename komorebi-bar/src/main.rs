@@ -192,25 +192,40 @@ fn main() -> eyre::Result<()> {
         Some(MonitorConfigOrIndex::Index(idx)) => (*idx, None),
         None => (0, None),
     };
-    let monitor_index = state
+    let requested_monitor_index = state
         .monitor_usr_idx_map
         .get(&usr_monitor_index)
         .map_or(usr_monitor_index, |i| *i);
 
-    MONITOR_RIGHT.store(
-        state.monitors.elements()[monitor_index].size.right,
-        Ordering::SeqCst,
-    );
+    // The configured monitor may not currently be attached; fall back to the first
+    // available monitor rather than panicking on an out-of-bounds index at startup.
+    let monitor_index = if state
+        .monitors
+        .elements()
+        .get(requested_monitor_index)
+        .is_some()
+    {
+        requested_monitor_index
+    } else {
+        tracing::warn!(
+            "configured monitor index {requested_monitor_index} is not attached ({} monitor(s) present), falling back to monitor 0",
+            state.monitors.elements().len()
+        );
+        0
+    };
 
-    MONITOR_TOP.store(
-        state.monitors.elements()[monitor_index].size.top,
-        Ordering::SeqCst,
-    );
+    let monitor_size = state
+        .monitors
+        .elements()
+        .get(monitor_index)
+        .ok_or_else(|| eyre::eyre!("no monitors are attached"))?
+        .size;
 
-    MONITOR_LEFT.store(
-        state.monitors.elements()[monitor_index].size.left,
-        Ordering::SeqCst,
-    );
+    MONITOR_RIGHT.store(monitor_size.right, Ordering::SeqCst);
+
+    MONITOR_TOP.store(monitor_size.top, Ordering::SeqCst);
+
+    MONITOR_LEFT.store(monitor_size.left, Ordering::SeqCst);
 
     MONITOR_INDEX.store(monitor_index, Ordering::SeqCst);
 
@@ -220,11 +235,11 @@ fn main() -> eyre::Result<()> {
         None => {
             config.position = Some(PositionConfig {
                 start: Some(Position {
-                    x: state.monitors.elements()[monitor_index].size.left as f32,
-                    y: state.monitors.elements()[monitor_index].size.top as f32,
+                    x: monitor_size.left as f32,
+                    y: monitor_size.top as f32,
                 }),
                 end: Some(Position {
-                    x: state.monitors.elements()[monitor_index].size.right as f32,
+                    x: monitor_size.right as f32,
                     y: 50.0,
                 }),
             })
@@ -232,14 +247,14 @@ fn main() -> eyre::Result<()> {
         Some(ref mut position) => {
             if position.start.is_none() {
                 position.start = Some(Position {
-                    x: state.monitors.elements()[monitor_index].size.left as f32,
-                    y: state.monitors.elements()[monitor_index].size.top as f32,
+                    x: monitor_size.left as f32,
+                    y: monitor_size.top as f32,
                 });
             }
 
             if position.end.is_none() {
                 position.end = Some(Position {
-                    x: state.monitors.elements()[monitor_index].size.right as f32,
+                    x: monitor_size.right as f32,
                     y: 50.0,
                 })
             }

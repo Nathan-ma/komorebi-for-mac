@@ -450,7 +450,13 @@ impl BarWidget for Time {
                     100.0,
                 );
 
-                if let LabelPrefix::Text | LabelPrefix::IconAndText = self.label_prefix {
+                // Only the text rendering path shows the label as text; the binary clock
+                // formats split the raw label to paint digits, so prefixing "TIME: " there
+                // would shift the sections and misalign the hour digits.
+                if !use_binary_circle
+                    && !use_binary_rectangle
+                    && let LabelPrefix::Text | LabelPrefix::IconAndText = self.label_prefix
+                {
                     output.label.insert_str(0, "TIME: ");
                 }
 

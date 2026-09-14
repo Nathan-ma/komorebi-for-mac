@@ -361,63 +361,26 @@ impl Komobar {
             self.config.icon_scale,
         ));
 
-        let mut monitor_info = previous_monitor_info;
-        let mut komorebi_widgets = Vec::new();
+        // Build each side's widget list in a single ordered pass. Komorebi widgets are
+        // constructed inline (rather than assigned back by index) so that filtering out
+        // disabled widgets can never desync the positions — a mismatch that previously
+        // panicked or clobbered the wrong slot. All Komorebi widgets across the three
+        // sides share a single MonitorInfo, seeded from the first one encountered.
+        fn build_side(
+            widget_configs: &[WidgetConfig],
+            monitor_info: &mut Option<Rc<RefCell<MonitorInfo>>>,
+        ) -> Vec<Box<dyn BarWidget>> {
+            let mut widgets: Vec<Box<dyn BarWidget>> = Vec::new();
 
-        for (idx, widget_config) in self.config.left_widgets.iter().enumerate() {
-            if let WidgetConfig::Komorebi(config) = widget_config {
-                komorebi_widgets.push((Komorebi::from(config), idx, Alignment::Left));
-            }
-        }
-
-        if let Some(center_widgets) = &self.config.center_widgets {
-            for (idx, widget_config) in center_widgets.iter().enumerate() {
+            for widget_config in widget_configs.iter().filter(|config| config.enabled()) {
                 if let WidgetConfig::Komorebi(config) = widget_config {
-                    komorebi_widgets.push((Komorebi::from(config), idx, Alignment::Center));
-                }
-            }
-        }
+                    let mut widget = Komorebi::from(config);
 
-        for (idx, widget_config) in self.config.right_widgets.iter().enumerate() {
-            if let WidgetConfig::Komorebi(config) = widget_config {
-                komorebi_widgets.push((Komorebi::from(config), idx, Alignment::Right));
-            }
-        }
-
-        let mut left_widgets = self
-            .config
-            .left_widgets
-            .iter()
-            .filter(|config| config.enabled())
-            .map(|config| config.as_boxed_bar_widget())
-            .collect::<Vec<Box<dyn BarWidget>>>();
-
-        let mut center_widgets = match &self.config.center_widgets {
-            Some(center_widgets) => center_widgets
-                .iter()
-                .filter(|config| config.enabled())
-                .map(|config| config.as_boxed_bar_widget())
-                .collect::<Vec<Box<dyn BarWidget>>>(),
-            None => vec![],
-        };
-
-        let mut right_widgets = self
-            .config
-            .right_widgets
-            .iter()
-            .filter(|config| config.enabled())
-            .map(|config| config.as_boxed_bar_widget())
-            .collect::<Vec<Box<dyn BarWidget>>>();
-
-        if !komorebi_widgets.is_empty() {
-            komorebi_widgets
-                .into_iter()
-                .for_each(|(mut widget, idx, side)| {
                     match monitor_info {
                         None => {
-                            monitor_info = Some(widget.monitor_info.clone());
+                            *monitor_info = Some(widget.monitor_info.clone());
                         }
-                        Some(ref previous) => {
+                        Some(previous) => {
                             if widget.workspaces.is_some() {
                                 previous
                                     .borrow_mut()
@@ -428,14 +391,23 @@ impl Komobar {
                         }
                     }
 
-                    let boxed: Box<dyn BarWidget> = Box::new(widget);
-                    match side {
-                        Alignment::Left => left_widgets[idx] = boxed,
-                        Alignment::Center => center_widgets[idx] = boxed,
-                        Alignment::Right => right_widgets[idx] = boxed,
-                    }
-                });
+                    widgets.push(Box::new(widget));
+                } else {
+                    widgets.push(widget_config.as_boxed_bar_widget());
+                }
+            }
+
+            widgets
         }
+
+        let mut monitor_info = previous_monitor_info;
+
+        let left_widgets = build_side(&self.config.left_widgets, &mut monitor_info);
+        let center_widgets = match &self.config.center_widgets {
+            Some(center_widgets) => build_side(center_widgets, &mut monitor_info),
+            None => vec![],
+        };
+        let mut right_widgets = build_side(&self.config.right_widgets, &mut monitor_info);
 
         right_widgets.reverse();
 

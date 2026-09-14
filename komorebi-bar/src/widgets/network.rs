@@ -278,8 +278,8 @@ impl Network {
                     ),
                 ),
                 NetworkReadingFormat::Total => (
-                    format!("\u{2211}DOWN: {}/s ", reading.received.pretty),
-                    format!("\u{2211}UP: {}/s", reading.transmitted.pretty),
+                    format!("\u{2211}DOWN: {} ", reading.received.pretty),
+                    format!("\u{2211}UP: {}", reading.transmitted.pretty),
                 ),
             },
         };

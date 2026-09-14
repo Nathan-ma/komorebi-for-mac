@@ -98,6 +98,8 @@ impl WidgetConfig {
             WidgetConfig::Komorebi(config) => {
                 config.workspaces.as_ref().is_some_and(|w| w.enable)
                     || config.layout.as_ref().is_some_and(|w| w.enable)
+                    || config.workspace_layer.as_ref().is_some_and(|w| w.enable)
+                    || config.locked_container.as_ref().is_some_and(|w| w.enable)
                     || config.focused_container.as_ref().is_some_and(|w| w.enable)
                     || config
                         .configuration_switcher

@@ -75,6 +75,8 @@ pub enum StorageDisplayName {
 
 struct StorageDisk {
     label: String,
+    /// Mount point path used to open the disk on click
+    path: String,
     selected: bool,
 }
 
@@ -110,19 +112,22 @@ impl Storage {
             }
             let mount = disk.mount_point();
             let name = disk.name();
+            let mount_lossy = mount.to_string_lossy();
+            let name_lossy = name.to_string_lossy();
             let display_name = match self.storage_display_name {
-                StorageDisplayName::Mount => mount.to_string_lossy(),
-                StorageDisplayName::Name => name.to_string_lossy(),
-                StorageDisplayName::MountAndName => {
-                    mount.to_string_lossy() + name.to_string_lossy()
-                }
-                StorageDisplayName::NameAndMount => {
-                    name.to_string_lossy() + mount.to_string_lossy()
-                }
+                StorageDisplayName::Mount => mount_lossy.to_string(),
+                StorageDisplayName::Name => name_lossy.to_string(),
+                StorageDisplayName::MountAndName => format!("{mount_lossy} {name_lossy}"),
+                StorageDisplayName::NameAndMount => format!("{name_lossy} {mount_lossy}"),
             };
             let total = disk.total_space();
             let available = disk.available_space();
-            let used = total - available;
+            // Skip pseudo-filesystems that report no capacity (e.g. autofs maps),
+            // which would otherwise divide/underflow by zero below.
+            if total == 0 {
+                continue;
+            }
+            let used = total.saturating_sub(available);
             let percentage = ((used * 100) / total) as u8;
 
             let hide = self.auto_hide_under.is_some_and(|u| percentage <= u);
@@ -137,6 +142,7 @@ impl Storage {
                         }
                         LabelPrefix::None | LabelPrefix::Icon => format!("{percentage}%"),
                     },
+                    path: mount_lossy.to_string(),
                     selected,
                 })
             }
@@ -190,13 +196,9 @@ impl BarWidget for Storage {
                     if SelectableFrame::new_auto(output.selected, auto_focus_fill)
                         .show(ui, |ui| ui.add(Label::new(layout_job).selectable(false)))
                         .clicked()
+                        && let Err(error) = Command::new("open").arg(&output.path).spawn()
                     {
-                        let parts: Vec<&str> = output.label.split(' ').collect();
-                        let path = parts[..parts.len() - 1].join(" ");
-
-                        if let Err(error) = Command::new("open").args([path]).spawn() {
-                            eprintln!("{error}")
-                        }
+                        eprintln!("{error}")
                     }
                 });
             }
