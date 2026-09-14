@@ -1149,7 +1149,7 @@ impl WindowManager {
                 workspace.layout_flip,
                 workspace.focused_container_idx(),
                 len,
-                workspace.layout_options,
+                workspace.effective_layout_options(),
             )
             .is_some();
 
@@ -1577,7 +1577,7 @@ impl WindowManager {
                                 workspace.layout_flip,
                                 focused_idx,
                                 len,
-                                workspace.layout_options,
+                                workspace.effective_layout_options(),
                             )
                             .is_some()
                         {
@@ -1588,7 +1588,7 @@ impl WindowManager {
                                 workspace.layout_flip,
                                 &[],
                                 workspace.focused_container_idx(),
-                                workspace.layout_options,
+                                workspace.effective_layout_options(),
                                 &workspace.latest_layout,
                             );
 
@@ -2258,7 +2258,7 @@ impl WindowManager {
                             if idx == len - 1 {
                                 target_idx = Some(0)
                             } else {
-                                target_idx = Some(idx - 1)
+                                target_idx = Some(idx + 1)
                             }
                         }
                     }
@@ -3274,7 +3274,7 @@ impl WindowManager {
             .get_mut(target_workspace_idx)
             .ok_or_eyre("there is no workspace at this index")?
             .containers()
-            .get(origin_container_idx)
+            .get(target_container_idx)
             .is_some();
 
         if origin_container_is_valid && target_container_is_valid {

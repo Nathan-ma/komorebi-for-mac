@@ -1129,13 +1129,26 @@ impl WindowManager {
                         )
                     }
                     StateQuery::FocusedContainerKind => {
-                        match self.focused_workspace()?.focused_container() {
-                            None => "None".to_string(),
-                            Some(container) => {
-                                if container.windows().len() > 1 {
-                                    "Stack".to_string()
-                                } else {
-                                    "Single".to_string()
+                        let workspace = self.focused_workspace()?;
+
+                        if workspace.monocle_container.is_some() {
+                            "Monocle".to_string()
+                        } else if MacosApi::foreground_window_id().is_some_and(|foreground| {
+                            workspace
+                                .floating_windows()
+                                .iter()
+                                .any(|w| w.id == foreground)
+                        }) {
+                            "Floating".to_string()
+                        } else {
+                            match workspace.focused_container() {
+                                None => "None".to_string(),
+                                Some(container) => {
+                                    if container.windows().len() > 1 {
+                                        "Stack".to_string()
+                                    } else {
+                                        "Single".to_string()
+                                    }
                                 }
                             }
                         }
@@ -1273,7 +1286,7 @@ impl WindowManager {
                 let mut workspace_rules = WORKSPACE_MATCHING_RULES.lock();
 
                 workspace_rules.retain(|r| {
-                    r.monitor_index != monitor_idx && r.workspace_index != workspace_idx
+                    !(r.monitor_index == monitor_idx && r.workspace_index == workspace_idx)
                 });
             }
             SocketMessage::ClearNamedWorkspaceRules(ref workspace) => {
@@ -1282,7 +1295,7 @@ impl WindowManager {
                 {
                     let mut workspace_rules = WORKSPACE_MATCHING_RULES.lock();
                     workspace_rules.retain(|r| {
-                        r.monitor_index != monitor_idx && r.workspace_index != workspace_idx
+                        !(r.monitor_index == monitor_idx && r.workspace_index == workspace_idx)
                     });
                 }
             }
@@ -1887,7 +1900,10 @@ pub fn read_commands_uds(
                         SocketMessage::TogglePause
                         | SocketMessage::State
                         | SocketMessage::GlobalState
-                        | SocketMessage::Stop => Ok(wm.process_command(message, &mut stream)?),
+                        | SocketMessage::Stop
+                        | SocketMessage::StopIgnoreRestore => {
+                            Ok(wm.process_command(message, &mut stream)?)
+                        }
                         _ => {
                             tracing::trace!("ignoring while paused");
                             Ok(())

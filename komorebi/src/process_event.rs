@@ -706,7 +706,7 @@ impl WindowManager {
                 // instead of letting an app on another workspace take focus (technically
                 // the other app will take focus first, but this ensures that _eventually_
                 // i.e. quicker than the user can recognize, Finder will be the focused app)
-                if self.focused_workspace()?.containers().is_empty() {
+                if self.focused_workspace()?.is_empty() {
                     tracing::debug!(
                         "workspace is now empty, activating Finder to prevent unwanted workspace switch"
                     );
