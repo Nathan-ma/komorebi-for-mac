@@ -95,10 +95,19 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
     let receiver = event_rx();
 
     'receiver: for notification in receiver {
-        let initial_state = {
+        let (initial_state, is_paused) = {
             let wm = wm.lock();
-            State::from(wm.as_ref())
+            (State::from(wm.as_ref()), wm.is_paused)
         };
+
+        // While the WM is paused (screen locked or displays asleep) the physical display
+        // topology is in flux: displays power off and report as disconnected. Reacting here
+        // would tear down monitors and strand their windows off-screen, which persists after
+        // wake. Skip reconciliation until we are unpaused; the wake handler forces a resync.
+        if is_paused {
+            tracing::debug!("ignoring monitor notification while paused");
+            continue 'receiver;
+        }
 
         match notification {
             MonitorNotification::Resize(_display_id) => {

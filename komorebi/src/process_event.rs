@@ -88,20 +88,32 @@ pub fn listen_for_events(wm: Arc<Mutex<WindowManager>>) {
 impl WindowManager {
     #[instrument(skip_all)]
     pub fn process_event(&mut self, event: WindowManagerEvent) -> eyre::Result<()> {
+        // ScreenLock/ScreenUnlock are only ever emitted for the `loginwindow` process
+        // (see notification_center_listener.rs), so we can act on them directly. We must
+        // NOT re-fetch the application with `?` here: if that lookup fails during the
+        // wake/unlock transition, the error propagates before we clear `is_paused`, and
+        // the WM stays paused (ignoring all events) until it is restarted. Unpausing is
+        // deliberately fail-safe.
         if matches!(event, WindowManagerEvent::ScreenLock(_, _)) {
-            let application = self.application(event.process_id())?;
-            if application.name().unwrap_or_default() == "loginwindow" {
-                tracing::debug!("pausing while screen is locked");
-                self.is_paused = true;
-            }
+            tracing::debug!("pausing while screen is locked");
+            self.is_paused = true;
         }
 
         if matches!(event, WindowManagerEvent::ScreenUnlock(_, _)) {
-            let application = self.application(event.process_id())?;
-            if application.name().unwrap_or_default() == "loginwindow" {
-                tracing::debug!("unpausing on screen unlock");
-                self.is_paused = false;
+            tracing::debug!("unpausing and resyncing on screen unlock");
+            self.is_paused = false;
+
+            // Re-query the display topology that was ignored while paused: the reconciliator
+            // re-adds any monitors that changed during sleep and retiles them.
+            crate::monitor_reconciliator::send_notification(
+                crate::monitor_reconciliator::MonitorNotification::DisplayConnectionChange(0),
+            );
+
+            // Correct any window-layout or border drift from the sleep/wake transition.
+            if let Err(error) = self.retile_all(false) {
+                tracing::warn!("failed to retile on wake: {error}");
             }
+            border_manager::send_notification(None, None, false);
         }
 
         if self.is_paused {

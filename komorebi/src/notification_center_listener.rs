@@ -63,9 +63,32 @@ define_class! {
                 None => {
                     if let Ok(notification) =
                         AppKitWorkspaceNotification::from_str(&notif.name().to_string()) {
-                        if matches!(notification, AppKitWorkspaceNotification::NSWorkspaceActiveSpaceDidChangeNotification) {
-                            // TODO: this is really, really stupid
-                            window_manager_event_listener::send_notification(WindowManagerEvent::SpaceChange(SystemNotification::AppKitWorkspace(notification), 0));
+                        match notification {
+                            AppKitWorkspaceNotification::NSWorkspaceActiveSpaceDidChangeNotification => {
+                                // TODO: this is really, really stupid
+                                window_manager_event_listener::send_notification(WindowManagerEvent::SpaceChange(SystemNotification::AppKitWorkspace(notification), 0));
+                            }
+                            // Displays/system going to sleep: pause the WM (via ScreenLock) so it
+                            // stops reacting to the window and display-reconfiguration churn that
+                            // happens while displays are powered off. Without this, monitors are
+                            // torn down and their windows stranded off-screen while asleep, and the
+                            // state stays broken until komorebi is restarted.
+                            AppKitWorkspaceNotification::NSWorkspaceScreensDidSleepNotification
+                            | AppKitWorkspaceNotification::NSWorkspaceWillSleepNotification => {
+                                window_manager_event_listener::send_notification(WindowManagerEvent::ScreenLock(SystemNotification::AppKitWorkspace(notification), 0));
+                            }
+                            // Waking back up: unpause (via ScreenUnlock), which also triggers a
+                            // monitor + layout resync in process_event.
+                            AppKitWorkspaceNotification::NSWorkspaceScreensDidWakeNotification
+                            | AppKitWorkspaceNotification::NSWorkspaceDidWakeNotification => {
+                                window_manager_event_listener::send_notification(WindowManagerEvent::ScreenUnlock(SystemNotification::AppKitWorkspace(notification), 0));
+                            }
+                            _ => {
+                                tracing::debug!(
+                                    "notification: {}, skipping as there is no associated process id",
+                                    notif.name()
+                                );
+                            }
                         }
                     } else {
                         tracing::debug!(
@@ -215,6 +238,12 @@ impl NotificationCenterListener {
                 AppKitWorkspaceNotification::NSWorkspaceActiveSpaceDidChangeNotification,
                 // A notification that the workspace posts when the device wakes from sleep.
                 AppKitWorkspaceNotification::NSWorkspaceDidWakeNotification,
+                // A notification that the workspace posts before the device goes to sleep.
+                AppKitWorkspaceNotification::NSWorkspaceWillSleepNotification,
+                // A notification that the workspace posts when the device's screens sleep.
+                AppKitWorkspaceNotification::NSWorkspaceScreensDidSleepNotification,
+                // A notification that the workspace posts when the device's screens wake.
+                AppKitWorkspaceNotification::NSWorkspaceScreensDidWakeNotification,
             ] {
                 let notification_name: Retained<NSNotificationName> = notification.into();
 
