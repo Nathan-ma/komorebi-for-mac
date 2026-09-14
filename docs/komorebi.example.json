@@ -13,6 +13,23 @@
   "ignore_rules": [],
   "floating_applications": [],
   "manage_rules": [],
+  "stack_rules": {
+//    Applications in the same group are always stacked into one container when they are
+//    on the same workspace. Use workspace_rules to decide which workspace they land on;
+//    this only decides how they are arranged once they get there.
+//    "chat": [
+//      {
+//        "kind": "Exe",
+//        "id": "Slack",
+//        "matching_strategy": "Equals"
+//      },
+//      {
+//        "kind": "Exe",
+//        "id": "Discord",
+//        "matching_strategy": "Equals"
+//      }
+//    ]
+  },
   "monitors": [
     {
       "workspaces": [

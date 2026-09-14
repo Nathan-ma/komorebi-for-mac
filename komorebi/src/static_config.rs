@@ -11,6 +11,7 @@ use crate::IGNORE_IDENTIFIERS;
 use crate::LAYOUT_DEFAULTS;
 use crate::MANAGE_IDENTIFIERS;
 use crate::REGEX_IDENTIFIERS;
+use crate::STACK_RULES;
 use crate::TABBED_APPLICATIONS;
 use crate::TITLELESS_APPLICATIONS;
 use crate::WORKSPACE_MATCHING_RULES;
@@ -71,6 +72,7 @@ use parking_lot::Mutex;
 use regex::Regex;
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -573,6 +575,11 @@ pub struct StaticConfig {
     /// Identify applications which should be managed as floating windows
     #[serde(skip_serializing_if = "Option::is_none")]
     pub floating_applications: Option<Vec<MatchingRule>>,
+    /// Groups of applications whose windows should always share a container (be stacked
+    /// together) when they are on the same workspace. The key is a name for the group,
+    /// used only for your own reference and in log messages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack_rules: Option<BTreeMap<String, Vec<MatchingRule>>>,
     /// Identify applications which should be managed despite not reporting titles to the system
     #[serde(skip_serializing_if = "Option::is_none")]
     pub titleless_applications: Option<Vec<String>>,
@@ -788,6 +795,8 @@ impl From<&WindowManager> for StaticConfig {
             global_work_area_offset: value.work_area_offset,
             ignore_rules: None,
             floating_applications: None,
+            stack_rules: Option::from(STACK_RULES.lock().clone())
+                .filter(|m: &BTreeMap<String, Vec<MatchingRule>>| !m.is_empty()),
             titleless_applications: None,
             manage_rules: None,
             // border_overflow_applications: None,
@@ -991,6 +1000,21 @@ impl StaticConfig {
 
         if let Some(rules) = &mut self.floating_applications {
             populate_rules(rules, &mut floating_applications, &mut regex_identifiers)?;
+        }
+
+        // Replaced wholesale on every (re)load, so deleting a group from the config actually
+        // takes effect instead of lingering until the daemon is restarted.
+        {
+            let mut stack_rules = STACK_RULES.lock();
+            stack_rules.clear();
+
+            if let Some(groups) = &mut self.stack_rules {
+                for (name, rules) in groups.iter_mut() {
+                    let mut identifiers = vec![];
+                    populate_rules(rules, &mut identifiers, &mut regex_identifiers)?;
+                    stack_rules.insert(name.clone(), identifiers);
+                }
+            }
         }
 
         if let Some(rules) = &mut self.manage_rules {
@@ -1395,6 +1419,7 @@ impl StaticConfig {
         }
 
         wm.enforce_workspace_rules()?;
+        wm.enforce_stack_rules()?;
 
         if value.border == Some(true) {
             border_manager::BORDER_ENABLED.store(true, Ordering::SeqCst);
@@ -1558,6 +1583,7 @@ impl StaticConfig {
         }
 
         wm.enforce_workspace_rules()?;
+        wm.enforce_stack_rules()?;
 
         if let Some(border_enabled) = value.border {
             border_manager::BORDER_ENABLED.store(border_enabled, Ordering::SeqCst);

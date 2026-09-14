@@ -208,6 +208,7 @@ impl WindowManager {
         let initial_state = State::from(self.as_ref());
 
         self.enforce_workspace_rules()?;
+        self.enforce_stack_rules()?;
 
         match event {
             WindowManagerEvent::FocusChange(notification, process_id, _) => {

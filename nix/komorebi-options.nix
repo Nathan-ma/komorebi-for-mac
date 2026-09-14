@@ -814,6 +814,11 @@ in
           default = 50;
           description = "Delta to resize windows by";
         };
+        stack_rules = lib.mkOption {
+          type = (lib.types.nullOr (lib.types.attrsOf (lib.types.listOf matchingRule)));
+          default = null;
+          description = "Groups of applications whose windows should always share a container (be stacked together) when they are on the same workspace. The key is a name for the group, used only for your own reference and in log messages.";
+        };
         tabbed_applications = lib.mkOption {
           type = (lib.types.nullOr (lib.types.listOf lib.types.str));
           default = null;

@@ -282,6 +282,19 @@
       "format": "int32",
       "default": 50
     },
+    "stack_rules": {
+      "description": "Groups of applications whose windows should always share a container (be stacked\ntogether) when they are on the same workspace. The key is a name for the group,\nused only for your own reference and in log messages.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/MatchingRule"
+        }
+      }
+    },
     "tabbed_applications": {
       "description": "Identify applications which use native tabs for special handling",
       "type": [

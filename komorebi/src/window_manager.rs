@@ -2,6 +2,7 @@ use crate::CoreFoundationRunLoop;
 use crate::DATA_DIR;
 use crate::LibraryError;
 use crate::REGEX_IDENTIFIERS;
+use crate::STACK_RULES;
 use crate::SUBSCRIPTION_SOCKETS;
 use crate::UNMANAGED_WINDOW_IDS;
 use crate::WORKSPACE_MATCHING_RULES;
@@ -34,6 +35,7 @@ use crate::ring::Ring;
 use crate::static_config::StaticConfig;
 use crate::window::AdhocWindow;
 use crate::window::Window;
+use crate::window::should_act;
 use crate::window::should_act_individual;
 use crate::window_manager_event::ManualNotification;
 use crate::window_manager_event::SystemNotification;
@@ -49,6 +51,8 @@ use hotwatch::Hotwatch;
 use objc2_core_foundation::CFRetained;
 use objc2_core_foundation::CFRunLoop;
 use parking_lot::Mutex;
+use regex::Regex;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -2622,6 +2626,192 @@ impl WindowManager {
         }
 
         // Only re-tile the focused workspace if we need to
+        if should_update_focused_workspace {
+            self.update_focused_workspace(false, false)?;
+        }
+
+        Ok(())
+    }
+
+    /// Decide which container keeps each stack group, and which containers merge into it.
+    ///
+    /// Takes the group each container belongs to, in container order, and returns
+    /// `(container to keep, containers to merge into it)` for every group that is currently
+    /// spread over more than one container. The first container of a group is the one kept,
+    /// so merging preserves the workspace's existing left-to-right ordering.
+    fn plan_stack_merges(containers: &[(String, Option<String>)]) -> Vec<(String, Vec<String>)> {
+        let mut keeper: BTreeMap<&String, usize> = BTreeMap::new();
+        let mut plan: Vec<(String, Vec<String>)> = vec![];
+
+        for (container_id, group) in containers {
+            let Some(group) = group else {
+                continue;
+            };
+
+            match keeper.get(group) {
+                None => {
+                    keeper.insert(group, plan.len());
+                    plan.push((container_id.clone(), vec![]));
+                }
+                Some(&idx) => plan[idx].1.push(container_id.clone()),
+            }
+        }
+
+        // A group living in a single container is already stacked; nothing to do.
+        plan.retain(|(_, sources)| !sources.is_empty());
+        plan
+    }
+
+    /// Returns the name of the `stack_rules` group this window belongs to, if any.
+    ///
+    /// Groups are held in a `BTreeMap`, so when a window matches more than one group the
+    /// lowest group name wins — deterministically, rather than depending on hash order.
+    fn stack_group_for_window(
+        window: &Window,
+        stack_rules: &BTreeMap<String, Vec<MatchingRule>>,
+        regex_identifiers: &HashMap<String, Regex>,
+    ) -> Option<String> {
+        let (Some(title), Some(exe_name), Some(role), Some(subrole), Some(path)) = (
+            window.title(),
+            window.exe(),
+            window.role(),
+            window.subrole(),
+            window.path(),
+        ) else {
+            return None;
+        };
+
+        stack_rules
+            .iter()
+            .find(|(_, rules)| {
+                should_act(
+                    &title,
+                    &exe_name,
+                    &[&role, &subrole],
+                    &path.to_string_lossy(),
+                    rules,
+                    regex_identifiers,
+                )
+                .is_some()
+            })
+            .map(|(name, _)| name.clone())
+    }
+
+    /// Consolidate windows belonging to the same `stack_rules` group into one container.
+    ///
+    /// Workspace rules decide *where* a window lives; this decides how it is arranged once
+    /// it gets there. Running it as a separate pass — rather than at the two places windows
+    /// are placed — means it covers windows discovered at startup just as well as ones that
+    /// appear later, since it simply re-establishes the invariant whenever it is called.
+    #[tracing::instrument(skip(self), level = "debug")]
+    pub fn enforce_stack_rules(&mut self) -> eyre::Result<()> {
+        let stack_rules = STACK_RULES.lock();
+        if stack_rules.is_empty() {
+            return Ok(());
+        }
+
+        let regex_identifiers = REGEX_IDENTIFIERS.lock();
+
+        // Plan first, mutate second: querying window metadata needs an immutable borrow.
+        // (monitor idx, workspace idx, id of the container that keeps the group, windows to move in)
+        let mut merges: Vec<(usize, usize, String, Vec<u32>)> = vec![];
+
+        for (m_idx, monitor) in self.monitors().iter().enumerate() {
+            for (w_idx, workspace) in monitor.workspaces().iter().enumerate() {
+                // While a monocle is active the layout is deliberately collapsed; merging
+                // now would fight the restore when it is toggled off.
+                if workspace.monocle_container.is_some() {
+                    continue;
+                }
+
+                let container_groups = workspace
+                    .containers()
+                    .iter()
+                    .map(|container| {
+                        // A locked container is an explicit decision by the user; leave it be.
+                        let group = (!container.locked)
+                            .then(|| {
+                                container.windows().iter().find_map(|window| {
+                                    Self::stack_group_for_window(
+                                        window,
+                                        &stack_rules,
+                                        &regex_identifiers,
+                                    )
+                                })
+                            })
+                            .flatten();
+
+                        (container.id.clone(), group)
+                    })
+                    .collect::<Vec<_>>();
+
+                for (target_id, source_ids) in Self::plan_stack_merges(&container_groups) {
+                    let window_ids = source_ids
+                        .iter()
+                        .filter_map(|source_id| {
+                            workspace.containers().iter().find(|c| &c.id == source_id)
+                        })
+                        .flat_map(|c| c.windows().iter().map(|w| w.id))
+                        .collect::<Vec<_>>();
+
+                    if !window_ids.is_empty() {
+                        tracing::debug!(
+                            "stacking {} window(s) on monitor {m_idx}, workspace {w_idx}",
+                            window_ids.len()
+                        );
+                        merges.push((m_idx, w_idx, target_id, window_ids));
+                    }
+                }
+            }
+        }
+
+        drop(stack_rules);
+        drop(regex_identifiers);
+
+        if merges.is_empty() {
+            return Ok(());
+        }
+
+        let focused_monitor_idx = self.focused_monitor_idx();
+        let focused_workspace_idx = self.focused_workspace_idx()?;
+        let mut should_update_focused_workspace = false;
+
+        for (m_idx, w_idx, target_id, window_ids) in merges {
+            if m_idx == focused_monitor_idx && w_idx == focused_workspace_idx {
+                should_update_focused_workspace = true;
+            }
+
+            let workspace = self
+                .monitors_mut()
+                .get_mut(m_idx)
+                .ok_or_eyre("there is no monitor with that index")?
+                .workspaces_mut()
+                .get_mut(w_idx)
+                .ok_or_eyre("there is no workspace with that index")?;
+
+            let window_hiding_position = workspace.globals.window_hiding_position;
+
+            for window_id in window_ids {
+                // Removing the window drops its source container once that empties, so the
+                // target has to be found by id rather than index.
+                let window = workspace.remove_window(window_id)?;
+
+                match workspace
+                    .containers_mut()
+                    .iter_mut()
+                    .find(|c| c.id == target_id)
+                {
+                    Some(target) => target.add_window(&window, window_hiding_position)?,
+                    None => {
+                        tracing::warn!(
+                            "the container holding this stack group disappeared; leaving window {window_id} on its own"
+                        );
+                        workspace.new_container_for_window(&window)?;
+                    }
+                }
+            }
+        }
+
         if should_update_focused_workspace {
             self.update_focused_workspace(false, false)?;
         }
@@ -5332,5 +5522,61 @@ mod tests {
         assert_eq!(op.target_monitor_idx, target_monitor_idx); // 2
         assert_eq!(op.target_workspace_idx, target_workspace_idx); // 3
         assert_eq!(op.floating, floating); // false
+    }
+    fn g(id: &str, group: Option<&str>) -> (String, Option<String>) {
+        (id.to_string(), group.map(str::to_string))
+    }
+
+    #[test]
+    fn test_plan_stack_merges_groups_spread_over_containers() {
+        // chat is spread over c1 and c3: c1 is first so it keeps the group
+        let plan = WindowManager::plan_stack_merges(&[
+            g("c1", Some("chat")),
+            g("c2", None),
+            g("c3", Some("chat")),
+        ]);
+
+        assert_eq!(plan, vec![("c1".to_string(), vec!["c3".to_string()])]);
+    }
+
+    #[test]
+    fn test_plan_stack_merges_leaves_already_stacked_groups_alone() {
+        // a group that lives in exactly one container needs no merge
+        let plan = WindowManager::plan_stack_merges(&[g("c1", Some("chat")), g("c2", None)]);
+        assert!(plan.is_empty());
+    }
+
+    #[test]
+    fn test_plan_stack_merges_handles_multiple_groups() {
+        let plan = WindowManager::plan_stack_merges(&[
+            g("c1", Some("chat")),
+            g("c2", Some("browsers")),
+            g("c3", Some("chat")),
+            g("c4", Some("browsers")),
+            g("c5", Some("chat")),
+        ]);
+
+        assert_eq!(
+            plan,
+            vec![
+                ("c1".to_string(), vec!["c3".to_string(), "c5".to_string()]),
+                ("c2".to_string(), vec!["c4".to_string()]),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_plan_stack_merges_ignores_ungrouped_containers() {
+        let plan = WindowManager::plan_stack_merges(&[g("c1", None), g("c2", None), g("c3", None)]);
+        assert!(plan.is_empty());
+    }
+
+    #[test]
+    fn test_plan_stack_merges_preserves_first_container_position() {
+        // the keeper is the *first* container of the group, not the largest or the last,
+        // so merging never reorders the workspace
+        let plan =
+            WindowManager::plan_stack_merges(&[g("early", Some("chat")), g("late", Some("chat"))]);
+        assert_eq!(plan[0].0, "early");
     }
 }

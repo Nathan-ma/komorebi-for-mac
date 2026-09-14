@@ -34,6 +34,7 @@ use parking_lot::RwLock;
 use regex::Regex;
 use serde::Deserialize;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::io::Write;
 use std::ops::Deref;
@@ -115,6 +116,10 @@ lazy_static! {
         Arc::new(Mutex::new(HashMap::new()));
     static ref WORKSPACE_MATCHING_RULES: Arc<Mutex<Vec<WorkspaceMatchingRule>>> =
         Arc::new(Mutex::new(Vec::new()));
+    /// Named groups of application matching rules whose windows should share a container.
+    /// Group name -> the rules that identify members of that group.
+    static ref STACK_RULES: Arc<Mutex<BTreeMap<String, Vec<MatchingRule>>>> =
+        Arc::new(Mutex::new(BTreeMap::new()));
     static ref REGEX_IDENTIFIERS: Arc<Mutex<HashMap<String, Regex>>> =
         Arc::new(Mutex::new(HashMap::new()));
     static ref MANAGE_IDENTIFIERS: Arc<Mutex<Vec<MatchingRule>>> = Arc::new(Mutex::new(vec![]));

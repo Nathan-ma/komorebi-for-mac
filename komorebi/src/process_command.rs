@@ -1309,6 +1309,7 @@ impl WindowManager {
                     already_moved.clear();
                 }
                 self.enforce_workspace_rules()?;
+                self.enforce_stack_rules()?;
             }
             SocketMessage::IgnoreRule(identifier, ref id) => {
                 let mut ignore_identifiers = IGNORE_IDENTIFIERS.lock();
