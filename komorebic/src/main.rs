@@ -1768,8 +1768,7 @@ exit 1
             let mut command = &mut Command::new("komorebi");
 
             if let Some(config) = &args.config {
-                command =
-                    command.args(["--config", &format!("'--config=\"{}\"'", config.display())])
+                command = command.args(["--config", &config.display().to_string()])
             };
 
             command = command
@@ -1811,7 +1810,7 @@ exit 1
                 println!("\nRunning komorebi directly for detailed error output\n");
                 if let Some(config) = &args.config {
                     if let Ok(output) = Command::new("komorebi")
-                        .arg(format!("'--config=\"{}\"'", config.display()))
+                        .args(["--config", &config.display().to_string()])
                         .output()
                     {
                         println!("{}", String::from_utf8(output.stderr)?);
