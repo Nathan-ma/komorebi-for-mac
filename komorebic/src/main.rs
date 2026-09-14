@@ -443,6 +443,12 @@ struct UnsubscribeSocket {
 }
 
 #[derive(Parser)]
+struct DebugWindow {
+    /// Window id (CGWindowID) of the window to debug
+    id: u32,
+}
+
+#[derive(Parser)]
 struct GlobalWorkAreaOffset {
     /// Size of the left work area offset (set right to left * 2 to maintain right padding)
     left: i32,
@@ -786,6 +792,9 @@ enum SubCommand {
     /// Query the current window manager state
     #[clap(arg_required_else_help = true)]
     Query(Query),
+    /// Show debugging information for a window, including why it is or isn't managed
+    #[clap(arg_required_else_help = true)]
+    DebugWindow(DebugWindow),
     /// Subscribe to komorebi events using a Unix Domain Socket
     #[clap(arg_required_else_help = true)]
     SubscribeSocket(SubscribeSocket),
@@ -2152,6 +2161,9 @@ exit 1
         }
         SubCommand::Query(args) => {
             print_query(&SocketMessage::Query(args.state_query));
+        }
+        SubCommand::DebugWindow(args) => {
+            print_query(&SocketMessage::DebugWindow(args.id));
         }
         SubCommand::VisibleWindows => {
             print_query(&SocketMessage::VisibleWindows);
