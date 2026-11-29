@@ -17,6 +17,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::OnceLock;
 use strum::Display;
@@ -162,8 +163,24 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                     }
                 }
 
-                if initial_monitor_count == attached_devices.len() {
-                    tracing::debug!("monitor counts match, reconciliation not required");
+                // Compare which displays are actually present, not how many. A display that
+                // is power-cycled comes back with a new id, and swapping one display for
+                // another leaves the count unchanged — in both cases a count comparison
+                // reports "nothing to do" and leaves komorebi holding a stale monitor that
+                // no longer corresponds to anything, until it is restarted.
+                let attached_serial_ids = attached_devices
+                    .iter()
+                    .map(|device| device.serial_number_id.clone())
+                    .collect::<HashSet<_>>();
+
+                let state_serial_ids = wm
+                    .monitors()
+                    .iter()
+                    .map(|monitor| monitor.serial_number_id.clone())
+                    .collect::<HashSet<_>>();
+
+                if state_serial_ids == attached_serial_ids {
+                    tracing::debug!("monitor serial ids match, reconciliation not required");
                     drop(wm);
                     continue 'receiver;
                 }
@@ -176,9 +193,17 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                     continue 'receiver;
                 }
 
-                if initial_monitor_count > attached_devices.len() {
+                // Gate on whether any monitor in state has actually gone away, rather than on
+                // counts: swapping one display for another leaves the count unchanged while a
+                // monitor still needs removing.
+                let has_disconnected_monitors = wm
+                    .monitors()
+                    .iter()
+                    .any(|monitor| !attached_serial_ids.contains(&monitor.serial_number_id));
+
+                if has_disconnected_monitors {
                     tracing::info!(
-                        "monitor count mismatch ({initial_monitor_count} vs {}), removing disconnected monitors",
+                        "disconnected monitors detected ({initial_monitor_count} in state vs {} attached), removing them",
                         attached_devices.len()
                     );
 
@@ -592,6 +617,7 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                                                 workspace_index: j,
                                                 matching_rule: r.clone(),
                                                 initial_only: false,
+                                                max_instances: None,
                                             });
                                         }
                                     }
@@ -607,7 +633,28 @@ pub fn handle_notifications(wm: Arc<Mutex<WindowManager>>) -> color_eyre::Result
                                                 workspace_index: j,
                                                 matching_rule: r.clone(),
                                                 initial_only: true,
+                                                max_instances: None,
                                             });
+                                        }
+                                    }
+
+                                    if let Some(limited) = workspace
+                                        .workspace_config
+                                        .as_ref()
+                                        .and_then(|c| c.limited_workspace_rules.as_ref())
+                                    {
+                                        for limit in limited {
+                                            for r in &limit.rules {
+                                                workspace_matching_rules.push(
+                                                    WorkspaceMatchingRule {
+                                                        monitor_index: i,
+                                                        workspace_index: j,
+                                                        matching_rule: r.clone(),
+                                                        initial_only: false,
+                                                        max_instances: Some(limit.max_instances),
+                                                    },
+                                                );
+                                            }
                                         }
                                     }
                                 }

@@ -18,12 +18,14 @@ milestone fills in that second half.
 | # | Document | Theme |
 | --- | --- | --- |
 | 01 | [Stack rules](01-stack-rules.md) | Always stack configured applications together |
+| 02 | [Limited workspace rules](02-limited-workspace-rules.md) | Cap how many windows a workspace rule moves |
 
 ## Commit plan
 
 | # | Status | Subject | From |
 | --- | --- | --- | --- |
 | 1 | landed | `feat(wm): stack configured applications together` | 01 |
+| 2 | **pending** | `feat(wm): cap how many windows a workspace rule moves` | 02 |
 
 As in M1, commits are identified by subject rather than SHA, since the series is rebased
 before it lands.
@@ -33,15 +35,19 @@ before it lands.
 | Change | Build & lint | Real hardware |
 | --- | --- | --- |
 | Doc 01 (stack rules) | ✅ builds, tests type-check, fmt clean | ✅ Confirmed working |
+| Doc 02 (limited rules) | ✅ builds, tests type-check, fmt clean | ❌ **Not yet tested** |
 
 ## Generated artefacts
 
 `stack_rules` adds a config field, so both generated files need refreshing:
 
 ```bash
-just jsonschema   # schema.json — done
+just jsonschema   # schema.json
 just nixgen       # nix/komorebi-options.nix — see note below
 ```
+
+`stack_rules` was regenerated into `schema.json`; `limited_workspace_rules` and the
+`max_instances` field on `WorkspaceMatchingRule` still need a fresh run.
 
 `schema.json` was regenerated properly. The nix option was added **by hand**, because
 `just nixgen` needs `nix` and `schemars-nixgen` available. It mirrors the existing

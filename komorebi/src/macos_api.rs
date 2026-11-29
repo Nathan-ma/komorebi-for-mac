@@ -201,15 +201,20 @@ impl MacosApi {
     ) -> eyre::Result<()> {
         for device in all_devices {
             for monitor in wm.monitors_mut() {
-                if monitor.id == device.id {
+                // Match on the serial number, never the display id: macOS hands out a new
+                // CGDirectDisplayID when a display is power-cycled or reconnected, so an id
+                // comparison silently stops matching and the monitor keeps stale geometry
+                // for the rest of the session. Refresh the id while we are here.
+                if monitor.serial_number_id == device.serial_number_id {
+                    monitor.id = device.id;
                     monitor.size = device.size;
                     monitor.work_area_size = device.work_area_size;
-                }
 
-                tracing::info!(
-                    "updated monitor size and work area for monitor {}",
-                    monitor.serial_number_id
-                );
+                    tracing::info!(
+                        "updated monitor size and work area for monitor {}",
+                        monitor.serial_number_id
+                    );
+                }
             }
 
             let focus_follows_mouse = wm.mouse_follows_focus;

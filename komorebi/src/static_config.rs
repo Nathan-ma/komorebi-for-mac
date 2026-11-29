@@ -45,6 +45,7 @@ use crate::core::WindowManagementBehaviour;
 use crate::core::animation::AnimationStyle;
 use crate::core::asc::ApplicationSpecificConfiguration;
 use crate::core::asc::AscApplicationRulesOrSchema;
+use crate::core::config_generation::LimitedWorkspaceRule;
 use crate::core::config_generation::MatchingRule;
 use crate::core::config_generation::MatchingStrategy;
 use crate::core::config_generation::WorkspaceMatchingRule;
@@ -212,6 +213,11 @@ pub struct WorkspaceConfig {
     /// Permanent workspace application rules
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workspace_rules: Option<Vec<MatchingRule>>,
+    /// Workspace application rules that apply to a limited number of windows. Once this
+    /// many matching windows are on the workspace, further ones are left where they open.
+    /// If one of them closes, the next new window takes the free slot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limited_workspace_rules: Option<Vec<LimitedWorkspaceRule>>,
     /// Work area offset rules in the format of threshold => Rect (default: None)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub work_area_offset_rules: Option<HashMap<usize, Rect>>,
@@ -332,6 +338,10 @@ impl From<&Workspace> for WorkspaceConfig {
                 .workspace_config
                 .as_ref()
                 .and_then(|c| c.workspace_rules.clone()),
+            limited_workspace_rules: value
+                .workspace_config
+                .as_ref()
+                .and_then(|c| c.limited_workspace_rules.clone()),
             work_area_offset_rules,
             work_area_offset: value.work_area_offset,
             apply_window_based_work_area_offset: Some(value.apply_window_based_work_area_offset),
@@ -1243,6 +1253,7 @@ impl StaticConfig {
             pending_move_op: Arc::new(None),
             pending_resize_op: Arc::new(None),
             already_moved_window_handles: Default::default(),
+            capped_rule_denials: Default::default(),
             known_window_ids: HashMap::new(),
         };
 
@@ -1351,6 +1362,7 @@ impl StaticConfig {
                                 workspace_index: j,
                                 matching_rule: r.clone(),
                                 initial_only: false,
+                                max_instances: None,
                             });
                         }
                     }
@@ -1362,7 +1374,22 @@ impl StaticConfig {
                                 workspace_index: j,
                                 matching_rule: r.clone(),
                                 initial_only: true,
+                                max_instances: None,
                             });
+                        }
+                    }
+
+                    if let Some(limited) = &ws.limited_workspace_rules {
+                        for limit in limited {
+                            for r in &limit.rules {
+                                workspace_matching_rules.push(WorkspaceMatchingRule {
+                                    monitor_index: i,
+                                    workspace_index: j,
+                                    matching_rule: r.clone(),
+                                    initial_only: false,
+                                    max_instances: Some(limit.max_instances),
+                                });
+                            }
                         }
                     }
                 }
@@ -1515,6 +1542,7 @@ impl StaticConfig {
                                 workspace_index: j,
                                 matching_rule: r.clone(),
                                 initial_only: false,
+                                max_instances: None,
                             });
                         }
                     }
@@ -1526,7 +1554,22 @@ impl StaticConfig {
                                 workspace_index: j,
                                 matching_rule: r.clone(),
                                 initial_only: true,
+                                max_instances: None,
                             });
+                        }
+                    }
+
+                    if let Some(limited) = &ws.limited_workspace_rules {
+                        for limit in limited {
+                            for r in &limit.rules {
+                                workspace_matching_rules.push(WorkspaceMatchingRule {
+                                    monitor_index: i,
+                                    workspace_index: j,
+                                    matching_rule: r.clone(),
+                                    initial_only: false,
+                                    max_instances: Some(limit.max_instances),
+                                });
+                            }
                         }
                     }
                 }

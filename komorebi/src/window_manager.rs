@@ -88,6 +88,9 @@ pub struct WindowManager {
     pub pending_move_op: Arc<Option<(usize, usize, u32)>>,
     pub pending_resize_op: Arc<Option<(u32, Option<Rect>)>>,
     pub already_moved_window_handles: Arc<Mutex<HashSet<u32>>>,
+    /// Windows a capped workspace rule has already turned away, so that freeing a slot
+    /// draws in the next new window rather than one deliberately left elsewhere.
+    pub capped_rule_denials: Arc<Mutex<HashSet<u32>>>,
     /// Maps each known window id to the (monitor, workspace) index pair managing it
     pub known_window_ids: HashMap<u32, (usize, usize)>,
 }
@@ -172,6 +175,7 @@ impl WindowManager {
             pending_move_op: Arc::new(None),
             pending_resize_op: Arc::new(None),
             already_moved_window_handles: Default::default(),
+            capped_rule_denials: Default::default(),
             known_window_ids: Default::default(),
         })
     }
@@ -2445,6 +2449,33 @@ impl WindowManager {
         {
             let workspace_matching_rules = WORKSPACE_MATCHING_RULES.lock();
             let regex_identifiers = REGEX_IDENTIFIERS.lock();
+
+            // For capped rules, work out how many slots are still free on the target
+            // workspace. Windows already sitting there occupy a slot, so closing one frees it
+            // for the next window that opens: the cap is a quota to maintain, not a one-time
+            // allowance that is spent forever.
+            let mut remaining_slots = workspace_matching_rules
+                .iter()
+                .map(|rule| {
+                    let max = rule.max_instances?;
+
+                    let occupied = self
+                        .monitors()
+                        .get(rule.monitor_index)
+                        .and_then(|monitor| monitor.workspaces().get(rule.workspace_index))
+                        .map(|workspace| {
+                            Self::matching_window_count(
+                                workspace,
+                                &rule.matching_rule,
+                                &regex_identifiers,
+                            )
+                        })
+                        .unwrap_or_default();
+
+                    Some(max.saturating_sub(occupied))
+                })
+                .collect::<Vec<_>>();
+
             // Go through all the monitors and workspaces
             for (i, monitor) in self.monitors().iter().enumerate() {
                 for (j, workspace) in monitor.workspaces().iter().enumerate() {
@@ -2463,7 +2494,7 @@ impl WindowManager {
                             window.subrole(),
                             window.path(),
                         ) {
-                            for rule in &*workspace_matching_rules {
+                            for (rule_idx, rule) in workspace_matching_rules.iter().enumerate() {
                                 let matched = match &rule.matching_rule {
                                     MatchingRule::Simple(r) => should_act_individual(
                                         &title,
@@ -2491,6 +2522,33 @@ impl WindowManager {
                                 };
 
                                 if matched {
+                                    // A capped rule stops pulling windows in once the target
+                                    // workspace is full; they stay wherever they opened.
+                                    if let Some(remaining) = &mut remaining_slots[rule_idx] {
+                                        let already_on_target =
+                                            i == rule.monitor_index && j == rule.workspace_index;
+
+                                        if !already_on_target {
+                                            let mut denied = self.capped_rule_denials.lock();
+
+                                            // Only denials are remembered. A window already
+                                            // turned away stays put when a slot later frees,
+                                            // so the slot goes to the next new window rather
+                                            // than to one deliberately left elsewhere. Windows
+                                            // within the cap keep normal enforcement.
+                                            if denied.contains(&window.id) {
+                                                continue;
+                                            }
+
+                                            if *remaining == 0 {
+                                                denied.insert(window.id);
+                                                continue;
+                                            }
+
+                                            *remaining -= 1;
+                                        }
+                                    }
+
                                     let floating = workspace.floating_windows().contains(window);
 
                                     let mut already_moved_window_handles =
@@ -2631,6 +2689,61 @@ impl WindowManager {
         }
 
         Ok(())
+    }
+
+    /// Whether a window satisfies a single matching rule.
+    fn window_matches_rule(
+        window: &Window,
+        rule: &MatchingRule,
+        regex_identifiers: &HashMap<String, Regex>,
+    ) -> bool {
+        let (Some(title), Some(exe_name), Some(role), Some(subrole), Some(path)) = (
+            window.title(),
+            window.exe(),
+            window.role(),
+            window.subrole(),
+            window.path(),
+        ) else {
+            return false;
+        };
+
+        should_act(
+            &title,
+            &exe_name,
+            &[&role, &subrole],
+            &path.to_string_lossy(),
+            std::slice::from_ref(rule),
+            regex_identifiers,
+        )
+        .is_some()
+    }
+
+    /// How many windows on this workspace match the rule.
+    ///
+    /// Walks every window rather than `visible_windows`, which only reports the focused
+    /// window of each container: a window stacked behind another still occupies a slot, and
+    /// missing it would let extra instances through the cap.
+    fn matching_window_count(
+        workspace: &Workspace,
+        rule: &MatchingRule,
+        regex_identifiers: &HashMap<String, Regex>,
+    ) -> usize {
+        let containers = workspace
+            .containers()
+            .iter()
+            .flat_map(|c| c.windows().iter());
+
+        let monocle = workspace
+            .monocle_container
+            .iter()
+            .flat_map(|c| c.windows().iter());
+
+        containers
+            .chain(monocle)
+            .chain(workspace.floating_windows().iter())
+            .chain(workspace.maximized_window.iter())
+            .filter(|window| Self::window_matches_rule(window, rule, regex_identifiers))
+            .count()
     }
 
     /// Decide which container keeps each stack group, and which containers merge into it.

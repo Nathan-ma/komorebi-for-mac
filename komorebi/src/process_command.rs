@@ -1217,6 +1217,7 @@ impl WindowManager {
                         matching_strategy: Some(MatchingStrategy::Legacy),
                     }),
                     initial_only: true,
+                    max_instances: None,
                 };
 
                 if !workspace_rules.contains(&workspace_matching_rule) {
@@ -1237,6 +1238,7 @@ impl WindowManager {
                             matching_strategy: Some(MatchingStrategy::Legacy),
                         }),
                         initial_only: true,
+                        max_instances: None,
                     };
 
                     if !workspace_rules.contains(&workspace_matching_rule) {
@@ -1255,6 +1257,7 @@ impl WindowManager {
                         matching_strategy: Some(MatchingStrategy::Legacy),
                     }),
                     initial_only: false,
+                    max_instances: None,
                 };
 
                 if !workspace_rules.contains(&workspace_matching_rule) {
@@ -1275,6 +1278,7 @@ impl WindowManager {
                             matching_strategy: Some(MatchingStrategy::Legacy),
                         }),
                         initial_only: false,
+                        max_instances: None,
                     };
 
                     if !workspace_rules.contains(&workspace_matching_rule) {

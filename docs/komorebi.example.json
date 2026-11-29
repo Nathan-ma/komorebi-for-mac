@@ -46,7 +46,23 @@
         },
         {
           "name": "II",
-          "layout": "VerticalStack"
+          "layout": "VerticalStack",
+          "limited_workspace_rules": [
+//            Send only the first Arc window to this workspace. Once max_instances
+//            matching windows are here, further ones stay where they open. If one of
+//            them closes, the next NEW window takes the free slot - a window already
+//            turned away is not pulled over later.
+//            {
+//              "max_instances": 1,
+//              "rules": [
+//                {
+//                  "kind": "Exe",
+//                  "id": "Arc",
+//                  "matching_strategy": "Equals"
+//                }
+//              ]
+//            }
+          ]
         },
         {
           "name": "III",

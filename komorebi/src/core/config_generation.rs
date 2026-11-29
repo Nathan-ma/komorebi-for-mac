@@ -27,6 +27,20 @@ pub struct WorkspaceMatchingRule {
     pub matching_rule: MatchingRule,
     /// Whether to apply the rule only when the application is initially launched
     pub initial_only: bool,
+    /// Maximum number of matching windows to keep on the target workspace. `None` means
+    /// unlimited. Windows beyond the cap are left wherever they opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_instances: Option<usize>,
+}
+
+/// A workspace rule that only applies to a limited number of matching windows
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+pub struct LimitedWorkspaceRule {
+    /// How many matching windows to keep on this workspace
+    pub max_instances: usize,
+    /// Matching rules for the applications this cap applies to
+    pub rules: Vec<MatchingRule>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
